@@ -8,13 +8,14 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_env: str = "development"  # development | production
-    mock_mode: bool = False  # development/UI testing only; refused in production
+    personal_mode: bool = False  # local single-user mode; never enable on a public server
+    mock_mode: bool = False
     data_dir: Path = Path("./data")
     database_url: str = "sqlite:///./data/viralcut.db"
 
     # Secrets (never commit). In production these MUST be set.
-    jwt_secret: str = "dev-only-change-me"  # Supabase JWT secret in production
-    encryption_key: str = ""  # Fernet key for provider API keys at rest
+    jwt_secret: str = "dev-only-change-me"
+    encryption_key: str = ""
     download_signing_secret: str = "dev-only-signing-secret"
 
     cors_origins: str = "http://localhost:3000"
@@ -42,6 +43,8 @@ class Settings(BaseSettings):
         if not self.is_production:
             return
         problems = []
+        if self.personal_mode:
+            problems.append("PERSONAL_MODE is local-only and must be disabled in production")
         if self.jwt_secret.startswith("dev-only"):
             problems.append("JWT_SECRET must be set")
         if not self.encryption_key:
