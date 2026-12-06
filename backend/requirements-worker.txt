@@ -1,0 +1,2 @@
+# Optional: local transcription. Heavy; install on the worker host only (not on free web tiers).
+faster-whisper>=1.0
