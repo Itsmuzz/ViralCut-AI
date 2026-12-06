@@ -209,3 +209,26 @@ def test_rate_limit(client, monkeypatch):
     h = login(client, "ratelimited")
     codes = [client.get("/api/projects", headers=h).status_code for _ in range(5)]
     assert codes[:3] == [200] * 3 and codes[-1] == 429
+
+
+def test_personal_mode_needs_no_login(client, monkeypatch):
+    from app.core import config
+    monkeypatch.setenv("PERSONAL_MODE", "true")
+    config.get_settings.cache_clear()
+    created = client.post("/api/projects", json={"name": "My private project"})
+    assert created.status_code == 201
+    assert client.get("/api/projects").json()[0]["name"] == "My private project"
+    config.get_settings.cache_clear()
+
+
+def test_personal_mode_rejected_in_production(monkeypatch):
+    from app.core import config
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("PERSONAL_MODE", "true")
+    monkeypatch.setenv("JWT_SECRET", "a-strong-production-jwt-secret")
+    monkeypatch.setenv("ENCRYPTION_KEY", "cGxlYXNlLW5vdC1hLXJlYWwta2V5LXN0cmluZw==")
+    monkeypatch.setenv("DOWNLOAD_SIGNING_SECRET", "a-strong-production-download-secret")
+    config.get_settings.cache_clear()
+    with pytest.raises(RuntimeError, match="PERSONAL_MODE"):
+        config.get_settings().validate_for_production()
+    config.get_settings.cache_clear()
