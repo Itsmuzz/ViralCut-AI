@@ -1,4 +1,9 @@
-export const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+export const API = (process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "")).replace(/\/+$/, "");
+
+function apiUrl(path: string) {
+  if (!API) throw new ApiError(0, "Backend URL is not configured. Set NEXT_PUBLIC_API_URL to your deployed backend URL.");
+  return `${API}${path}`;
+}
 
 // The session token is kept in memory + sessionStorage. Provider API keys are NEVER stored client-side:
 // they are sent once to the backend, encrypted there, and only a masked hint comes back.
@@ -23,9 +28,10 @@ export async function api<T = any>(path: string, init: RequestInit & { json?: un
   if (t) headers.set("Authorization", `Bearer ${t}`);
   let body = init.body;
   if (init.json !== undefined) { headers.set("Content-Type", "application/json"); body = JSON.stringify(init.json); }
+  const url = apiUrl(path);
   let res: Response;
-  try { res = await fetch(`${API}${path}`, { ...init, headers, body }); }
-  catch { throw new ApiError(0, "Cannot reach the server. Is the backend running?"); }
+  try { res = await fetch(url, { ...init, headers, body }); }
+  catch { throw new ApiError(0, "Cannot reach the server. Check the backend URL and whether the backend is running."); }
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -41,7 +47,7 @@ export async function devLogin(userId: string) {
 }
 
 export async function downloadFile(path: string, filename: string) {
-  const res = await fetch(`${API}${path}`, { headers: { Authorization: `Bearer ${getToken()}` } });
+  const res = await fetch(apiUrl(path), { headers: { Authorization: `Bearer ${getToken()}` } });
   if (!res.ok) throw new ApiError(res.status, "Download failed or link expired");
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement("a");
@@ -52,7 +58,8 @@ export async function downloadFile(path: string, filename: string) {
 export function uploadVideo(projectId: string, file: File, onProgress: (pct: number) => void) {
   return new Promise<any>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", `${API}/api/videos/upload?project_id=${projectId}`);
+    try { xhr.open("POST", apiUrl(`/api/videos/upload?project_id=${encodeURIComponent(projectId)}`)); }
+    catch (error) { reject(error); return; }
     xhr.setRequestHeader("Authorization", `Bearer ${getToken()}`);
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
     xhr.onload = () => {
@@ -60,7 +67,7 @@ export function uploadVideo(projectId: string, file: File, onProgress: (pct: num
       try { data = JSON.parse(xhr.responseText); } catch {}
       xhr.status < 300 ? resolve(data) : reject(new ApiError(xhr.status, typeof data.detail === "string" ? data.detail : "Upload failed"));
     };
-    xhr.onerror = () => reject(new ApiError(0, "Upload failed: cannot reach the server"));
+    xhr.onerror = () => reject(new ApiError(0, "Upload failed: cannot reach the backend"));
     const fd = new FormData();
     fd.append("file", file);
     xhr.send(fd);
