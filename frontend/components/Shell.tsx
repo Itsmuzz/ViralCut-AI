@@ -16,6 +16,7 @@ const NAV = [
 function Login({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState("");
   const toast = useToast();
+  const production = process.env.NODE_ENV === "production";
   return (
     <div className="min-h-screen grid place-items-center p-4">
       <form className="card w-full max-w-sm space-y-3" onSubmit={async (e) => {
@@ -23,9 +24,15 @@ function Login({ onDone }: { onDone: () => void }) {
         try { await devLogin(name.trim()); onDone(); } catch (err: any) { toast("err", err.message); }
       }}>
         <div className="flex items-center gap-2 text-lg font-semibold"><Clapperboard className="text-brand" /> ViralCut AI</div>
-        <p className="text-sm text-muted">Development sign-in. In production this is replaced by Supabase Auth tokens.</p>
-        <input className="input" placeholder="Username (letters, digits, . _ -)" value={name} onChange={(e) => setName(e.target.value)} pattern="[\w.\-]+" required />
-        <button className="btn-primary w-full">Continue</button>
+        {production ? (
+          <p className="text-sm text-amber-300">Production sign-in is not configured yet. Supabase Auth integration is required before using this deployment.</p>
+        ) : (
+          <>
+            <p className="text-sm text-muted">Development sign-in. This is available only when running locally.</p>
+            <input className="input" placeholder="Username (letters, digits, . _ -)" value={name} onChange={(e) => setName(e.target.value)} pattern="[\w.\-]+" required />
+          </>
+        )}
+        <button className="btn-primary w-full" disabled={production || !name.trim()}>{production ? "Production auth not configured" : "Continue"}</button>
       </form>
     </div>
   );
