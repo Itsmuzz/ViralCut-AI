@@ -1,25 +1,39 @@
 # Deployment
 
-> None of this has been executed yet. Treat it as a checklist and verify each step.
+This is a deployment checklist, not a claim that the backend is already live. The frontend's static build and the GitHub Pages build workflow have passed; backend hosting, production authentication, and live end-to-end use remain unverified.
 
 ## 1. Secrets (never commit)
-Generate: `python -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())"` for `ENCRYPTION_KEY`, and long random strings for `JWT_SECRET` and `DOWNLOAD_SIGNING_SECRET`. In production the app refuses to start with default secrets.
+
+Generate an `ENCRYPTION_KEY` with:
+
+```bash
+python -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().decode())"
+```
+
+Set long random values for `JWT_SECRET` and `DOWNLOAD_SIGNING_SECRET`. In production the app refuses to start with default secrets.
 
 ## 2. Backend (Docker host)
-- **Render** (free web tier): New → Blueprint → select this repo (`render.yaml`). Set the env vars marked `sync: false`. `CORS_ORIGINS` = your frontend origin(s).
-- Free tiers **sleep after inactivity** (first request can take ~30–60 s), have small CPU/RAM and **ephemeral disk**: uploads and exports vanish on restart. FFmpeg 1080p renders may exceed free CPU/time limits. For real use: a small VPS, or object storage + a paid worker.
-- Verify: `curl https://<backend>/api/health` → `{"status":"ok","ffmpeg":true}`.
+
+- **Render**: New → Blueprint → select this repo (`render.yaml`). Set the environment variables marked `sync: false`.
+- Set `CORS_ORIGINS` to the exact deployed frontend origin.
+- Render free web services sleep after inactivity and have ephemeral disk. Uploads/exports can disappear on restart; FFmpeg 1080p renders may exceed free CPU/time limits. For real use, add persistent/object storage and a durable worker or use a VPS.
+- Verify: `curl https://<backend>/api/health` returns `{"status":"ok","ffmpeg":true}`.
 
 ## 3. Frontend
-- **GitHub Pages**: repo Settings → Pages → Source: GitHub Actions. Add repository *variable* `API_URL` (your backend URL). Push to `main`; `pages.yml` builds a static export under `/<repo-name>`.
-- **Vercel**: import the repo, root directory `frontend`, env `NEXT_PUBLIC_API_URL`.
-- Add the deployed origin to the backend `CORS_ORIGINS`.
 
-## 4. Authentication
-Dev login is disabled in production (`/api/auth/dev-login` → 404). Wire Supabase Auth: the backend accepts HS256 JWTs signed with `JWT_SECRET` whose `sub` is the user id (set `JWT_SECRET` to the Supabase JWT secret) and the frontend must obtain/attach that token (`setToken` in `frontend/lib/api.ts`). This integration is not built yet.
+- **GitHub Pages**: Settings → Pages → Source: GitHub Actions. Add repository variable `API_URL` with the backend base URL (for example `https://your-service.onrender.com`, no trailing slash). The workflow passes it to `NEXT_PUBLIC_API_URL` at build time.
+- **Vercel**: import the repo, set root directory to `frontend`, and add `NEXT_PUBLIC_API_URL` as an environment variable.
+- Add the deployed frontend origin to backend `CORS_ORIGINS`.
+- A successful static build or Pages deployment does not mean the backend or sign-in works.
 
-## 5. Database and storage (planned)
-`app/core/db.py` exposes insert/get/list/update/delete scoped by `user_id`. Re-implement it against Supabase PostgreSQL (tables: projects, providers, jobs, exports, videos; JSON column + user_id with row-level security), and move file I/O in `api/routes.py` to Cloudflare R2 (S3 API) with presigned URLs.
+## 4. Authentication — required before production use
 
-## 6. Worker (planned)
-Rendering/transcription currently run in the API process. Move `_run_render` and `_run_transcription` to a separate worker consuming a Redis queue, with persisted job rows (already stored in `jobs`/`exports`).
+Dev login is disabled in production. Supabase Auth integration is not implemented yet. Before enabling real users, wire the frontend to Supabase Auth, obtain a user access token, attach it as a Bearer token in `frontend/lib/api.ts`, and verify the backend's JWT validation against the Supabase project's signing configuration. Do not expose the development login in production.
+
+## 5. Database and storage — required for reliable multi-instance hosting
+
+v0.1 uses SQLite and local disk. Re-implement `app/core/db.py` against PostgreSQL with user-scoped rows/RLS, and move upload/export files to Cloudflare R2 or another S3-compatible object store with signed URLs.
+
+## 6. Worker — recommended before heavy usage
+
+Rendering/transcription currently run in the API process. Move `_run_render` and `_run_transcription` to a separate worker consuming a durable queue, with persisted job rows and retry handling.
