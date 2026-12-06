@@ -3,8 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { BookOpen, Captions, Clapperboard, Cpu, Download, FolderOpen, Home, KeyRound, Menu, PanelLeftClose, PlusCircle, Scissors, Settings, Sparkles, Youtube } from "lucide-react";
-import { devLogin, getToken, setToken } from "@/lib/api";
-import { ToastProvider, useToast } from "./ui";
+import { ToastProvider } from "./ui";
 
 const NAV = [
   ["/", "Dashboard", Home], ["/new", "New Project", PlusCircle], ["/youtube", "YouTube Import", Youtube],
@@ -13,40 +12,11 @@ const NAV = [
   ["/export", "Export Center", Download], ["/settings", "Settings", Settings], ["/docs", "Documentation", BookOpen],
 ] as const;
 
-function Login({ onDone }: { onDone: () => void }) {
-  const [name, setName] = useState("");
-  const toast = useToast();
-  const production = process.env.NODE_ENV === "production";
-  return (
-    <div className="min-h-screen grid place-items-center p-4">
-      <form className="card w-full max-w-sm space-y-3" onSubmit={async (e) => {
-        e.preventDefault();
-        try { await devLogin(name.trim()); onDone(); } catch (err: any) { toast("err", err.message); }
-      }}>
-        <div className="flex items-center gap-2 text-lg font-semibold"><Clapperboard className="text-brand" /> ViralCut AI</div>
-        {production ? (
-          <p className="text-sm text-amber-300">Production sign-in is not configured yet. Supabase Auth integration is required before using this deployment.</p>
-        ) : (
-          <>
-            <p className="text-sm text-muted">Development sign-in. This is available only when running locally.</p>
-            <input className="input" placeholder="Username (letters, digits, . _ -)" value={name} onChange={(e) => setName(e.target.value)} pattern="[\w.\-]+" required />
-          </>
-        )}
-        <button className="btn-primary w-full" disabled={production || !name.trim()}>{production ? "Production auth not configured" : "Continue"}</button>
-      </form>
-    </div>
-  );
-}
-
 function Inner({ children }: { children: ReactNode }) {
   const path = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [open, setOpen] = useState(false);
-  const [authed, setAuthed] = useState<boolean | null>(null);
-  useEffect(() => setAuthed(!!getToken()), []);
   useEffect(() => setOpen(false), [path]);
-  if (authed === null) return null;
-  if (!authed) return <Login onDone={() => setAuthed(true)} />;
 
   const sidebar = (
     <nav className="flex flex-col gap-1 p-3">
@@ -69,7 +39,7 @@ function Inner({ children }: { children: ReactNode }) {
       {open && (
         <div className="md:hidden fixed inset-0 z-40 flex">
           <div className="w-64 bg-card border-r border-line overflow-y-auto">{sidebar}</div>
-          <div className="flex-1 bg-black/60" onClick={() => setOpen(false)} />
+          <button className="flex-1 bg-black/60" onClick={() => setOpen(false)} aria-label="Close menu" />
         </div>
       )}
       <div className="flex-1 min-w-0">
@@ -78,7 +48,7 @@ function Inner({ children }: { children: ReactNode }) {
           <button className="hidden md:inline-flex btn-ghost !p-2" onClick={() => setCollapsed(!collapsed)} aria-label="Collapse sidebar"><PanelLeftClose size={18} /></button>
           <div className="flex-1" />
           <Link href="/new" className="btn-primary"><PlusCircle size={16} />New project</Link>
-          <button className="btn-ghost" onClick={() => { setToken(null); setAuthed(false); }}>Sign out</button>
+          <span className="text-xs text-muted hidden sm:inline">Personal workspace</span>
         </header>
         <main className="p-4 sm:p-6 max-w-6xl mx-auto">{children}</main>
       </div>
